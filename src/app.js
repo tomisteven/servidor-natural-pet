@@ -10,6 +10,7 @@ const orderRoutes = require('./routes/order.routes');
 const settingsRoutes = require('./routes/settings.routes');
 const categoryRoutes = require('./routes/category.routes');
 const errorHandler = require('./middlewares/errorHandler');
+const connectDB = require('./config/db');
 
 dotenv.config();
 
@@ -21,6 +22,16 @@ app.use(cors({
 }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// Ensure DB is connected before any request
+app.use(async (req, res, next) => {
+    try {
+        await connectDB();
+        next();
+    } catch (error) {
+        next(error);
+    }
+});
 
 // Health Check
 app.get('/health', (req, res) => {
