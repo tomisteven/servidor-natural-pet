@@ -20,7 +20,11 @@ const orderSchema = new mongoose.Schema({
     user: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
-        required: true
+        required: false // Permite pedidos de invitados (usuarios no logueados)
+    },
+    isGuestOrder: {
+        type: Boolean,
+        default: false
     },
     items: [orderItemSchema],
     subtotal: {
@@ -42,6 +46,7 @@ const orderSchema = new mongoose.Schema({
     totalARS: Number,
     shippingData: {
         name: String,
+        address: String,
         phone: String,
         email: String,
         city: String

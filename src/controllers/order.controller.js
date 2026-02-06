@@ -8,7 +8,8 @@ exports.createOrder = async (req, res) => {
     try {
         const orderData = {
             ...req.body,
-            user: req.user._id
+            user: req.user._id,
+            isGuestOrder: false
         };
 
         const order = await Order.create(orderData);
@@ -20,6 +21,31 @@ exports.createOrder = async (req, res) => {
                 $inc: { points: pointsToEarn }
             });
         }
+
+        res.status(201).json({
+            success: true,
+            data: order
+        });
+    } catch (error) {
+        res.status(400).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
+// @desc    Crear un pedido como invitado (sin autenticación)
+// @route   POST /api/orders/guest
+// @access  Public
+exports.createGuestOrder = async (req, res) => {
+    try {
+        const orderData = {
+            ...req.body,
+            user: null,
+            isGuestOrder: true
+        };
+
+        const order = await Order.create(orderData);
 
         res.status(201).json({
             success: true,
