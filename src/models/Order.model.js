@@ -13,6 +13,15 @@ const orderItemSchema = new mongoose.Schema({
         type: String,
         enum: ['product', 'combo'],
         default: 'product'
+    },
+    purchaseMode: {
+        type: String,
+        enum: ['bag', 'kilo'],
+        default: 'bag'
+    },
+    extraKilos: {
+        type: Number,
+        default: 0
     }
 }, { _id: false });
 

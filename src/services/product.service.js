@@ -12,7 +12,7 @@ class ProductService {
     }
 
     async getAllProducts(query = {}) {
-        const { search, categoria, sort, page = 1, limit = 12, isAdmin = false, exclusive } = query;
+        const { search, categoria, sort, page = 1, limit = 20, isAdmin = false, exclusive } = query;
         const filter = { isDeleted: false };
 
         // Si no es admin, solo mostrar activos
