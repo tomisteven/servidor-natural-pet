@@ -17,6 +17,7 @@ const productValidation = [
 router.post('/', productValidation, productController.createProduct);
 router.get('/', productController.getAllProducts);
 router.get('/:slug', productController.getProductBySlug);
+router.put('/bulk/category', productController.updateBulkCategory);
 router.put('/:id', productController.updateProduct);
 router.delete('/:id', productController.deleteProduct);
 router.patch('/:id/status', productController.toggleStatus);

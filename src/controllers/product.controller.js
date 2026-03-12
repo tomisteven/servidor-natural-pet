@@ -54,11 +54,22 @@ const toggleStatus = async (req, res, next) => {
     }
 };
 
+const updateBulkCategory = async (req, res, next) => {
+    try {
+        const { productIds, category } = req.body;
+        const modifiedCount = await ProductService.updateProductsCategory(productIds, category);
+        res.json({ message: 'Categorías actualizadas correctamente', modifiedCount });
+    } catch (error) {
+        next(error);
+    }
+};
+
 module.exports = {
     createProduct,
     getAllProducts,
     getProductBySlug,
     updateProduct,
     deleteProduct,
-    toggleStatus
+    toggleStatus,
+    updateBulkCategory
 };

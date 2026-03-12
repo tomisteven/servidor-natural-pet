@@ -12,6 +12,7 @@ const connectDB = async () => {
   }
 
   try {
+    console.log('--- DB CONNECTING TO:', process.env.MONGODB_URI, '---');
     const conn = await mongoose.connect(process.env.MONGODB_URI, {
       bufferCommands: false, // Disable buffering to see real errors immediately
       serverSelectionTimeoutMS: 5000, // Timeout faster

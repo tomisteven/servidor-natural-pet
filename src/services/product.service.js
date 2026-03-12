@@ -98,6 +98,22 @@ class ProductService {
         product.isActive = !product.isActive;
         return await product.save();
     }
+
+    async updateProductsCategory(productIds, newCategory) {
+        if (!Array.isArray(productIds) || productIds.length === 0) {
+            throw new Error('Debe proporcionar un arreglo de productIds');
+        }
+        if (!newCategory) {
+            throw new Error('Debe proporcionar una nueva categoría');
+        }
+
+        const result = await Product.updateMany(
+            { _id: { $in: productIds } },
+            { $set: { categoria: newCategory } }
+        );
+
+        return result.modifiedCount;
+    }
 }
 
 module.exports = new ProductService();
