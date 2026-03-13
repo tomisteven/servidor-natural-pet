@@ -26,7 +26,7 @@ class ProductService {
         }
 
         if (search) {
-            filter.$text = { $search: search };
+            filter.nombre = new RegExp(search, 'i');
         }
 
         if (categoria) {
