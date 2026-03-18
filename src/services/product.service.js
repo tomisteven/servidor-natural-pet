@@ -68,7 +68,7 @@ class ProductService {
         if (!product) throw new Error('Producto no encontrado');
 
         // Actualizar campos permitidos
-        const allowedFields = ['nombre', 'descripcion', 'sku', 'precio', 'precioMenor', 'precioMayor', 'precioLista', 'precioCard', 'stock', 'categoria', 'imagenes', 'isActive', 'isExclusive', 'precioExclusivo'];
+        const allowedFields = ['nombre', 'descripcion', 'sku', 'precio', 'precioMenor', 'precioMayor', 'precioLista', 'precioCard', 'precioXKilo', 'stock', 'categoria', 'imagenes', 'isActive', 'isExclusive', 'precioExclusivo'];
         allowedFields.forEach(field => {
             if (updateData[field] !== undefined) {
                 product[field] = updateData[field];

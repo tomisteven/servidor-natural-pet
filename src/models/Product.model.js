@@ -47,6 +47,11 @@ const productSchema = new mongoose.Schema({
         type: Number,
         min: 0
     },
+    precioXKilo: {
+        type: Number,
+        default: 0,
+        min: 0
+    },
     stock: {
         type: Number,
         default: 0,
