@@ -11,7 +11,7 @@ const createCombo = async (req, res, next) => {
 
 const getAllCombos = async (req, res, next) => {
     try {
-        const combos = await ComboService.getAllCombos();
+        const combos = await ComboService.getAllCombos(req.user);
         res.json(combos);
     } catch (error) {
         next(error);
@@ -20,7 +20,7 @@ const getAllCombos = async (req, res, next) => {
 
 const getComboById = async (req, res, next) => {
     try {
-        const combo = await ComboService.getComboById(req.params.id);
+        const combo = await ComboService.getComboById(req.params.id, req.user);
         res.json(combo);
     } catch (error) {
         next(error);

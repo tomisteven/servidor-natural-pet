@@ -1,67 +1,90 @@
 const Combo = require('../models/Combo.model');
 const Product = require('../models/Product.model');
 
+const CARD_SURCHARGE = 1.1; // 10% recargo con tarjeta
+
+const round = (n) => Math.round(Number(n) || 0);
+
 class ComboService {
     async createCombo(comboData) {
-        await this.calculatePrices(comboData);
-        const combo = new Combo(comboData);
+        const data = { ...comboData };
+        await this.calculatePrices(data);
+        const combo = new Combo(data);
         return await combo.save();
     }
 
-    async getAllCombos() {
-        const combos = await Combo.find().populate('products.product');
+    async getAllCombos(user = null) {
+        const isAdmin = user && user.role === 'admin';
+        const filter = isAdmin ? {} : { isActive: true };
+        const combos = await Combo.find(filter)
+            .populate('products.product')
+            .sort({ createdAt: -1 });
         return combos.map(combo => this.applyDynamicPricing(combo));
     }
 
-    async getComboById(id) {
+    async getComboById(id, user = null) {
+        const isAdmin = user && user.role === 'admin';
         const combo = await Combo.findById(id).populate('products.product');
-        if (!combo) throw new Error('Combo no encontrado');
+        if (!combo || (!combo.isActive && !isAdmin)) {
+            throw Object.assign(new Error('Combo no encontrado'), { statusCode: 404 });
+        }
         return this.applyDynamicPricing(combo);
     }
 
     async updateCombo(id, updateData) {
-        if (updateData.products) {
-            await this.calculatePrices(updateData);
+        const combo = await Combo.findById(id);
+        if (!combo) throw Object.assign(new Error('Combo no encontrado'), { statusCode: 404 });
+
+        const allowed = ['name', 'description', 'products', 'discountPercentage', 'isActive', 'isExclusive', 'exclusiveFinalPrice'];
+        allowed.forEach(field => {
+            if (updateData[field] !== undefined) combo[field] = updateData[field];
+        });
+
+        // Si cambian productos o descuento, recalcular precios siempre
+        if (updateData.products !== undefined || updateData.discountPercentage !== undefined) {
+            await this.calculatePrices(combo);
         }
-        const combo = await Combo.findByIdAndUpdate(id, updateData, { new: true, runValidators: true });
-        if (!combo) throw new Error('Combo no encontrado');
-        return combo;
+
+        return await combo.save();
     }
 
     async deleteCombo(id) {
         const combo = await Combo.findByIdAndDelete(id);
-        if (!combo) throw new Error('Combo no encontrado');
+        if (!combo) throw Object.assign(new Error('Combo no encontrado'), { statusCode: 404 });
         return combo;
     }
 
     async calculatePrices(comboData) {
+        if (!Array.isArray(comboData.products) || comboData.products.length === 0) {
+            throw Object.assign(new Error('El combo debe incluir al menos un producto'), { statusCode: 400 });
+        }
+
         let basePrice = 0;
 
         for (const item of comboData.products) {
             const product = await Product.findById(item.product);
-            if (!product) throw new Error(`Producto ${item.product} no encontrado`);
-            if (product.stock < item.quantity) {
-                throw new Error(`Stock insuficiente para el producto ${product.nombre}`);
+            if (!product || product.isDeleted) {
+                throw Object.assign(new Error(`Producto ${item.product} no encontrado`), { statusCode: 404 });
             }
-            basePrice += (product.precio * item.quantity);
+            if (product.stock < item.quantity) {
+                throw Object.assign(new Error(`Stock insuficiente para el producto ${product.nombre}`), { statusCode: 400 });
+            }
+            const unitPrice = product.precio > 0 ? product.precio : (product.precioMenor || 0);
+            basePrice += unitPrice * item.quantity;
         }
 
-        comboData.basePrice = basePrice;
+        comboData.basePrice = round(basePrice);
 
-        // Si no se proporcionó un precio final con descuento, calculamos según el porcentaje
-        if (!comboData.finalPrice && comboData.discountPercentage) {
-            comboData.finalPrice = basePrice * (1 - comboData.discountPercentage / 100);
-        } else if (!comboData.finalPrice) {
-            comboData.finalPrice = basePrice;
-        }
+        let discount = Number(comboData.discountPercentage) || 0;
+        discount = Math.min(100, Math.max(0, discount));
+        comboData.discountPercentage = discount;
 
-        // Precio con tarjeta (si no se envía, se puede aplicar un recargo base o dejar igual)
-        if (!comboData.finalPriceWithCard) {
-            comboData.finalPriceWithCard = comboData.finalPrice * 1.1; // Ejemplo: 10% recargo
-        }
+        // El precio final siempre se recalcula a partir del descuento
+        comboData.finalPrice = round(basePrice * (1 - discount / 100));
+        comboData.finalPriceWithCard = round(comboData.finalPrice * CARD_SURCHARGE);
     }
 
-    // Helper to calculate prices based on populated products
+    // Recalcular precios en base a productos populados (precios siempre actualizados)
     applyDynamicPricing(combo) {
         if (!combo || !combo.products) return combo;
 
@@ -69,26 +92,20 @@ class ComboService {
         let hasMissingProduct = false;
 
         combo.products.forEach(item => {
-            if (item.product && item.product.precio) {
-                dynamicBasePrice += (item.product.precio * item.quantity);
+            const product = item.product;
+            if (product) {
+                const unitPrice = product.precio > 0 ? product.precio : (product.precioMenor || 0);
+                dynamicBasePrice += unitPrice * item.quantity;
             } else {
                 hasMissingProduct = true;
             }
         });
 
-        // Only update if we have all products and they are populated
         if (!hasMissingProduct && dynamicBasePrice > 0) {
-            combo.basePrice = dynamicBasePrice;
-
-            // Respect the original discount percentage
-            if (combo.discountPercentage > 0) {
-                combo.finalPrice = dynamicBasePrice * (1 - combo.discountPercentage / 100);
-            } else {
-                combo.finalPrice = dynamicBasePrice;
-            }
-
-            // Recalculate card price (10% extra as set in original logic)
-            combo.finalPriceWithCard = combo.finalPrice * 1.1;
+            const discount = Number(combo.discountPercentage) || 0;
+            combo.basePrice = round(dynamicBasePrice);
+            combo.finalPrice = round(dynamicBasePrice * (1 - discount / 100));
+            combo.finalPriceWithCard = round(combo.finalPrice * CARD_SURCHARGE);
         }
 
         return combo;

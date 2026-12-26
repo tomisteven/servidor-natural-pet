@@ -33,20 +33,14 @@ const userSchema = new mongoose.Schema({
     isActive: {
         type: Boolean,
         default: true
-    },
-    plainPassword: {
-        type: String,
-        select: false // Solo se muestra cuando se solicita explícitamente
     }
 }, {
     timestamps: true
 });
 
-// Encriptar password antes de guardar
-userSchema.pre('save', async function (next) {
-    if (!this.isModified('password')) {
-        next();
-    }
+// Encriptar password antes de guardar (solo si fue modificado)
+userSchema.pre('save', async function () {
+    if (!this.isModified('password')) return;
     const salt = await bcrypt.genSalt(10);
     this.password = await bcrypt.hash(this.password, salt);
 });
@@ -55,6 +49,14 @@ userSchema.pre('save', async function (next) {
 userSchema.methods.matchPassword = async function (enteredPassword) {
     return await bcrypt.compare(enteredPassword, this.password);
 };
+
+// Nunca exponer el hash en las respuestas
+userSchema.set('toJSON', {
+    transform: (doc, ret) => {
+        delete ret.password;
+        return ret;
+    }
+});
 
 const User = mongoose.model('User', userSchema);
 

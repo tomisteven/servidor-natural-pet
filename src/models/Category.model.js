@@ -11,6 +11,12 @@ const categorySchema = new mongoose.Schema({
         type: String,
         default: ''
     },
+    // Posición manual de la categoría (mayor = aparece primero)
+    orden: {
+        type: Number,
+        default: 0,
+        index: true
+    },
     isActive: {
         type: Boolean,
         default: true

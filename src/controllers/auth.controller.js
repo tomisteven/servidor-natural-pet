@@ -1,12 +1,24 @@
 const User = require('../models/User.model');
 const jwt = require('jsonwebtoken');
+const { getJwtSecret, getJwtExpire } = require('../config/auth');
 
 // Obtener token JWT
 const getSignedJwtToken = (id) => {
-    return jwt.sign({ id }, process.env.JWT_SECRET || 'secret_key_123', {
-        expiresIn: process.env.JWT_EXPIRE || '30d'
+    return jwt.sign({ id }, getJwtSecret(), {
+        expiresIn: getJwtExpire()
     });
 };
+
+const publicUser = (user) => ({
+    id: user._id,
+    _id: user._id,
+    nombre: user.nombre,
+    email: user.email,
+    role: user.role,
+    points: user.points,
+    isActive: user.isActive,
+    createdAt: user.createdAt
+});
 
 // Enviar respuesta con token
 const sendTokenResponse = (user, statusCode, res) => {
@@ -15,13 +27,7 @@ const sendTokenResponse = (user, statusCode, res) => {
     res.status(statusCode).json({
         success: true,
         token,
-        user: {
-            id: user._id,
-            nombre: user.nombre,
-            email: user.email,
-            role: user.role,
-            points: user.points
-        }
+        user: publicUser(user)
     });
 };
 
@@ -29,7 +35,6 @@ exports.register = async (req, res, next) => {
     try {
         const { nombre, email, password } = req.body;
 
-        // Verificar si el usuario ya existe
         const userExists = await User.findOne({ email });
         if (userExists) {
             return res.status(400).json({
@@ -38,13 +43,7 @@ exports.register = async (req, res, next) => {
             });
         }
 
-        // Crear usuario
-        const user = await User.create({
-            nombre,
-            email,
-            password
-        });
-
+        const user = await User.create({ nombre, email, password });
         sendTokenResponse(user, 201, res);
     } catch (error) {
         next(error);
@@ -55,7 +54,6 @@ exports.login = async (req, res, next) => {
     try {
         const { email, password } = req.body;
 
-        // Validar email y password
         if (!email || !password) {
             return res.status(400).json({
                 success: false,
@@ -63,7 +61,6 @@ exports.login = async (req, res, next) => {
             });
         }
 
-        // Verificar usuario
         const user = await User.findOne({ email }).select('+password');
 
         if (!user) {
@@ -73,7 +70,13 @@ exports.login = async (req, res, next) => {
             });
         }
 
-        // Verificar si la contraseña coincide
+        if (user.isActive === false) {
+            return res.status(403).json({
+                success: false,
+                message: 'Tu cuenta está desactivada. Contactá al administrador.'
+            });
+        }
+
         const isMatch = await user.matchPassword(password);
 
         if (!isMatch) {
@@ -103,9 +106,8 @@ exports.getMe = async (req, res, next) => {
 
 exports.updateProfile = async (req, res, next) => {
     try {
-        const fieldsToUpdate = {
-            nombre: req.body.nombre
-        };
+        const fieldsToUpdate = {};
+        if (req.body.nombre) fieldsToUpdate.nombre = req.body.nombre.toString().trim();
 
         const user = await User.findByIdAndUpdate(req.user.id, fieldsToUpdate, {
             new: true,
@@ -123,11 +125,9 @@ exports.updateProfile = async (req, res, next) => {
 
 // @desc    Obtener todos los usuarios (Admin)
 // @route   GET /api/auth/users
-// @access  Private/Admin
 exports.getAllUsers = async (req, res, next) => {
     try {
-        // Incluir plainPassword para que el admin pueda verla
-        const users = await User.find().select('+plainPassword').sort({ createdAt: -1 });
+        const users = await User.find().sort({ createdAt: -1 });
         res.status(200).json({
             success: true,
             count: users.length,
@@ -140,7 +140,6 @@ exports.getAllUsers = async (req, res, next) => {
 
 // @desc    Actualizar puntos de un usuario (Admin)
 // @route   PUT /api/auth/users/:id/points
-// @access  Private/Admin
 exports.updateUserPoints = async (req, res, next) => {
     try {
         const { points } = req.body;
@@ -166,14 +165,19 @@ exports.updateUserPoints = async (req, res, next) => {
     }
 };
 
-// @desc    Crear un usuario mayorista (Admin)
+// @desc    Crear un usuario (Admin)
 // @route   POST /api/auth/users
-// @access  Private/Admin
 exports.createUser = async (req, res, next) => {
     try {
         const { nombre, email, password, role = 'user' } = req.body;
 
-        // Verificar si el usuario ya existe
+        if (!password || password.length < 6) {
+            return res.status(400).json({
+                success: false,
+                message: 'La contraseña debe tener al menos 6 caracteres'
+            });
+        }
+
         const userExists = await User.findOne({ email });
         if (userExists) {
             return res.status(400).json({
@@ -186,8 +190,7 @@ exports.createUser = async (req, res, next) => {
             nombre,
             email,
             password,
-            role,
-            plainPassword: password // Guardar copia para referencia del admin
+            role
         });
 
         res.status(201).json({
@@ -199,25 +202,13 @@ exports.createUser = async (req, res, next) => {
     }
 };
 
-// @desc    Actualizar un usuario (Admin)
+// @desc    Actualizar un usuario (Admin) — permite cambiar contraseña opcionalmente
 // @route   PUT /api/auth/users/:id
-// @access  Private/Admin
 exports.updateUser = async (req, res, next) => {
     try {
-        const { nombre, email, role, isActive } = req.body;
+        const { nombre, email, role, isActive, password } = req.body;
 
-        const updateData = {};
-        if (nombre) updateData.nombre = nombre;
-        if (email) updateData.email = email;
-        if (role) updateData.role = role;
-        if (typeof isActive === 'boolean') updateData.isActive = isActive;
-
-        const user = await User.findByIdAndUpdate(
-            req.params.id,
-            updateData,
-            { new: true, runValidators: true }
-        );
-
+        const user = await User.findById(req.params.id).select('+password');
         if (!user) {
             return res.status(404).json({
                 success: false,
@@ -225,9 +216,26 @@ exports.updateUser = async (req, res, next) => {
             });
         }
 
+        if (nombre !== undefined) user.nombre = nombre;
+        if (email !== undefined) user.email = email;
+        if (role !== undefined) user.role = role;
+        if (typeof isActive === 'boolean') user.isActive = isActive;
+
+        if (password) {
+            if (password.length < 6) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'La contraseña debe tener al menos 6 caracteres'
+                });
+            }
+            user.password = password;
+        }
+
+        await user.save();
+
         res.status(200).json({
             success: true,
-            data: user
+            data: publicUser(user)
         });
     } catch (error) {
         next(error);
@@ -236,9 +244,15 @@ exports.updateUser = async (req, res, next) => {
 
 // @desc    Eliminar un usuario (Admin)
 // @route   DELETE /api/auth/users/:id
-// @access  Private/Admin
 exports.deleteUser = async (req, res, next) => {
     try {
+        if (req.user && req.user.id.toString() === req.params.id) {
+            return res.status(400).json({
+                success: false,
+                message: 'No podés eliminar tu propia cuenta de administrador'
+            });
+        }
+
         const user = await User.findByIdAndDelete(req.params.id);
 
         if (!user) {
@@ -259,7 +273,6 @@ exports.deleteUser = async (req, res, next) => {
 
 // @desc    Cambiar estado activo de usuario (Admin)
 // @route   PATCH /api/auth/users/:id/status
-// @access  Private/Admin
 exports.toggleUserStatus = async (req, res, next) => {
     try {
         const user = await User.findById(req.params.id);
@@ -271,19 +284,21 @@ exports.toggleUserStatus = async (req, res, next) => {
             });
         }
 
-        // Use findByIdAndUpdate to avoid triggering password middleware
-        const updatedUser = await User.findByIdAndUpdate(
-            req.params.id,
-            { isActive: !user.isActive },
-            { new: true }
-        );
+        if (req.user && req.user.id.toString() === req.params.id) {
+            return res.status(400).json({
+                success: false,
+                message: 'No podés desactivar tu propia cuenta'
+            });
+        }
+
+        user.isActive = !user.isActive;
+        await user.save();
 
         res.status(200).json({
             success: true,
-            data: updatedUser
+            data: publicUser(user)
         });
     } catch (error) {
         next(error);
     }
 };
-

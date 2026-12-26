@@ -28,7 +28,14 @@ exports.getDiscounts = async (req, res, next) => {
 exports.validateDiscount = async (req, res, next) => {
     try {
         const { code, cartTotal, isAuthenticated } = req.body;
-        const discount = await Discount.findOne({ code: code.toUpperCase() });
+        if (!code || typeof code !== 'string') {
+            return res.status(400).json({
+                success: false,
+                message: 'Ingresá un código de cupón'
+            });
+        }
+        const total = Number(cartTotal) || 0;
+        const discount = await Discount.findOne({ code: code.trim().toUpperCase() });
 
         if (!discount) {
             return res.status(404).json({
@@ -45,29 +52,30 @@ exports.validateDiscount = async (req, res, next) => {
         }
 
         // Verificar si el cupón está asignado a un usuario específico
-        if (discount.assignedTo && (!req.user || discount.assignedTo.toString() !== req.user.id.toString())) {
+        if (discount.assignedTo && (!req.user || discount.assignedTo.toString() !== req.user._id.toString())) {
             return res.status(403).json({
                 success: false,
                 message: 'Este cupón no es válido para tu cuenta'
             });
         }
 
-        // Verificar targetAudience (mayorista/minorista)
-        if (discount.targetAudience === 'mayorista' && !isAuthenticated) {
+        // Verificar targetAudience (mayorista/minorista) según el usuario autenticado real
+        const authenticated = Boolean(req.user);
+        if (discount.targetAudience === 'mayorista' && !authenticated) {
             return res.status(403).json({
                 success: false,
                 message: 'Este cupón es exclusivo para clientes mayoristas registrados'
             });
         }
 
-        if (discount.targetAudience === 'minorista' && isAuthenticated) {
+        if (discount.targetAudience === 'minorista' && authenticated) {
             return res.status(403).json({
                 success: false,
                 message: 'Este cupón es solo para clientes minoristas'
             });
         }
 
-        if (cartTotal < discount.minPurchase) {
+        if (total < (discount.minPurchase || 0)) {
             return res.status(400).json({
                 success: false,
                 message: `La compra mínima para este cupón es de $${discount.minPurchase}`
@@ -76,11 +84,11 @@ exports.validateDiscount = async (req, res, next) => {
 
         let discountAmount = 0;
         if (discount.type === 'fixed') {
-            discountAmount = discount.value;
+            discountAmount = Math.min(discount.value, total);
         } else if (discount.type === 'percentage') {
-            discountAmount = (cartTotal * discount.value) / 100;
+            discountAmount = Math.round((total * discount.value) / 100);
         } else if (discount.type === 'shipping') {
-            discountAmount = 0; // Se maneja en el front como envío gratis o descuento fijo de envío
+            discountAmount = 0; // Se maneja en el front como envío gratis
         }
 
         res.status(200).json({
@@ -90,7 +98,8 @@ exports.validateDiscount = async (req, res, next) => {
                 type: discount.type,
                 value: discount.value,
                 discountAmount,
-                finalTotal: cartTotal - (discount.type === 'shipping' ? 0 : discountAmount),
+                finalTotal: Math.max(0, total - (discount.type === 'shipping' ? 0 : discountAmount)),
+                minPurchase: discount.minPurchase || 0,
                 targetAudience: discount.targetAudience
             }
         });

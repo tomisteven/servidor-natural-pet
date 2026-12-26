@@ -57,6 +57,12 @@ const productSchema = new mongoose.Schema({
         default: 0,
         min: 0
     },
+    // Posición manual del producto en el catálogo (mayor = aparece primero)
+    orden: {
+        type: Number,
+        default: 0,
+        index: true
+    },
     categoria: {
         type: String,
         default: 'General',

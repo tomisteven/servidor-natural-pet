@@ -2,6 +2,7 @@ const express = require('express');
 const { body } = require('express-validator');
 const productController = require('../controllers/product.controller');
 const validateRequest = require('../middlewares/validateRequest');
+const { protect, protectOptional, authorize } = require('../middlewares/auth.middleware');
 
 const router = express.Router();
 
@@ -14,12 +15,17 @@ const productValidation = [
     validateRequest
 ];
 
-router.post('/', productValidation, productController.createProduct);
-router.get('/', productController.getAllProducts);
-router.get('/:slug', productController.getProductBySlug);
-router.put('/bulk/category', productController.updateBulkCategory);
-router.put('/:id', productController.updateProduct);
-router.delete('/:id', productController.deleteProduct);
-router.patch('/:id/status', productController.toggleStatus);
+// Público (con usuario opcional para que el admin vea inactivos / exclusivos)
+router.get('/', protectOptional, productController.getAllProducts);
+router.get('/:slug', protectOptional, productController.getProductBySlug);
+
+// Solo administradores
+router.put('/reorder', protect, authorize('admin'), productController.reorderProducts);
+router.post('/', protect, authorize('admin'), productValidation, productController.createProduct);
+router.put('/bulk/category', protect, authorize('admin'), productController.updateBulkCategory);
+router.patch('/:id/top', protect, authorize('admin'), productController.moveProductToTop);
+router.put('/:id', protect, authorize('admin'), productController.updateProduct);
+router.delete('/:id', protect, authorize('admin'), productController.deleteProduct);
+router.patch('/:id/status', protect, authorize('admin'), productController.toggleStatus);
 
 module.exports = router;

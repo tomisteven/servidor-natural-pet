@@ -11,7 +11,7 @@ const createProduct = async (req, res, next) => {
 
 const getAllProducts = async (req, res, next) => {
     try {
-        const result = await ProductService.getAllProducts(req.query);
+        const result = await ProductService.getAllProducts(req.query, req.user);
         res.json(result);
     } catch (error) {
         next(error);
@@ -20,7 +20,7 @@ const getAllProducts = async (req, res, next) => {
 
 const getProductBySlug = async (req, res, next) => {
     try {
-        const product = await ProductService.getProductBySlug(req.params.slug);
+        const product = await ProductService.getProductBySlug(req.params.slug, req.user);
         res.json(product);
     } catch (error) {
         next(error);
@@ -64,6 +64,25 @@ const updateBulkCategory = async (req, res, next) => {
     }
 };
 
+const reorderProducts = async (req, res, next) => {
+    try {
+        const { orderedIds } = req.body;
+        const updated = await ProductService.reorderProducts(orderedIds);
+        res.json({ success: true, message: 'Orden actualizado', updated });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const moveProductToTop = async (req, res, next) => {
+    try {
+        const product = await ProductService.moveProductToTop(req.params.id);
+        res.json({ success: true, message: 'Producto fijado al inicio del catálogo', data: product });
+    } catch (error) {
+        next(error);
+    }
+};
+
 module.exports = {
     createProduct,
     getAllProducts,
@@ -71,5 +90,7 @@ module.exports = {
     updateProduct,
     deleteProduct,
     toggleStatus,
-    updateBulkCategory
+    updateBulkCategory,
+    reorderProducts,
+    moveProductToTop
 };

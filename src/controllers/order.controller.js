@@ -1,68 +1,37 @@
 const Order = require('../models/Order.model');
-const User = require('../models/User.model');
+const OrderService = require('../services/order.service');
 
-// @desc    Crear un nuevo pedido
+// @desc    Crear un nuevo pedido (usuario autenticado)
 // @route   POST /api/orders
-// @access  Private
-exports.createOrder = async (req, res) => {
+exports.createOrder = async (req, res, next) => {
     try {
-        const orderData = {
-            ...req.body,
-            user: req.user._id,
-            isGuestOrder: false
-        };
-
-        const order = await Order.create(orderData);
-
-        // Opcional: Sumar puntos al usuario según la compra
-        const pointsToEarn = Math.floor(req.body.total / 100); // 1 punto por cada 100 unidades de moneda
-        if (pointsToEarn > 0) {
-            await User.findByIdAndUpdate(req.user._id, {
-                $inc: { points: pointsToEarn }
-            });
-        }
-
+        const order = await OrderService.createOrder(req.body, req.user);
         res.status(201).json({
             success: true,
             data: order
         });
     } catch (error) {
-        res.status(400).json({
-            success: false,
-            message: error.message
-        });
+        next(error);
     }
 };
 
 // @desc    Crear un pedido como invitado (sin autenticación)
 // @route   POST /api/orders/guest
-// @access  Public
-exports.createGuestOrder = async (req, res) => {
+exports.createGuestOrder = async (req, res, next) => {
     try {
-        const orderData = {
-            ...req.body,
-            user: null,
-            isGuestOrder: true
-        };
-
-        const order = await Order.create(orderData);
-
+        const order = await OrderService.createOrder(req.body, null);
         res.status(201).json({
             success: true,
             data: order
         });
     } catch (error) {
-        res.status(400).json({
-            success: false,
-            message: error.message
-        });
+        next(error);
     }
 };
 
 // @desc    Obtener pedidos del usuario actual
 // @route   GET /api/orders/my-orders
-// @access  Private
-exports.getMyOrders = async (req, res) => {
+exports.getMyOrders = async (req, res, next) => {
     try {
         const orders = await Order.find({ user: req.user._id }).sort({ createdAt: -1 });
 
@@ -72,17 +41,13 @@ exports.getMyOrders = async (req, res) => {
             data: orders
         });
     } catch (error) {
-        res.status(400).json({
-            success: false,
-            message: error.message
-        });
+        next(error);
     }
 };
 
 // @desc    Obtener todos los pedidos (Admin)
 // @route   GET /api/orders
-// @access  Private/Admin
-exports.getAllOrders = async (req, res) => {
+exports.getAllOrders = async (req, res, next) => {
     try {
         const orders = await Order.find().populate('user', 'nombre email').sort({ createdAt: -1 });
 
@@ -92,18 +57,22 @@ exports.getAllOrders = async (req, res) => {
             data: orders
         });
     } catch (error) {
-        res.status(400).json({
-            success: false,
-            message: error.message
-        });
+        next(error);
     }
 };
 
 // @desc    Actualizar estado del pedido (Admin)
 // @route   PUT /api/orders/:id
-// @access  Private/Admin
-exports.updateOrderStatus = async (req, res) => {
+exports.updateOrderStatus = async (req, res, next) => {
     try {
+        const allowedStatuses = ['pendiente', 'procesando', 'enviado', 'entregado', 'cancelado'];
+        if (!allowedStatuses.includes(req.body.status)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Estado de pedido inválido'
+            });
+        }
+
         const order = await Order.findByIdAndUpdate(
             req.params.id,
             { status: req.body.status },
@@ -122,9 +91,6 @@ exports.updateOrderStatus = async (req, res) => {
             data: order
         });
     } catch (error) {
-        res.status(400).json({
-            success: false,
-            message: error.message
-        });
+        next(error);
     }
 };
